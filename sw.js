@@ -1,4 +1,4 @@
-const CACHE_NAME = 'giji-gem-v1';
+const CACHE_NAME = 'giji-gem-v2';
 const APP_SHELL = [
   './',
   './index.html',
