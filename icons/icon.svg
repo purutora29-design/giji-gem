@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#000000"/>
+  <g transform="translate(256 256)">
+    <polygon points="-100,-122 100,-122 61,-37 -61,-37" fill="#ffffff"/>
+    <polygon points="-100,-122 -61,-37 -178,-37" fill="#d7d7de"/>
+    <polygon points="100,-122 178,-37 61,-37" fill="#ebebf0"/>
+    <polygon points="-178,-37 -61,-37 0,156" fill="#a5a5af"/>
+    <polygon points="-61,-37 61,-37 0,156" fill="#eeeef4"/>
+    <polygon points="61,-37 178,-37 0,156" fill="#c3c3cd"/>
+    <g stroke="#0c0c0e" stroke-width="5.5" stroke-linejoin="round" fill="none">
+      <line x1="-178" y1="-37" x2="178" y2="-37"/>
+      <line x1="-100" y1="-122" x2="-61" y2="-37"/>
+      <line x1="100" y1="-122" x2="61" y2="-37"/>
+      <line x1="-61" y1="-37" x2="0" y2="156"/>
+      <line x1="61" y1="-37" x2="0" y2="156"/>
+    </g>
+    <polygon points="-100,-122 100,-122 178,-37 0,156 -178,-37" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M156,-139 L162,-119 L182,-113 L162,-107 L156,-87 L150,-107 L130,-113 L150,-119 Z" fill="#ffffff"/>
+  </g>
+</svg>

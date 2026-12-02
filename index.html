@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>擬似Gem</title>
+
+  <!-- PWA & スマホホーム画面対応メタタグ -->
+  <meta name="application-name" content="擬似Gem" />
+  <meta name="description" content="指示と添付ナレッジを統合固定して検証できるスマホ対応PWAスタジオ" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="擬似Gem" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- .docx テキスト抽出ライブラリ (mammoth.js) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+
+  <!-- .pdf テキスト抽出ライブラリ (PDF.js) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            base: {
+              bg: '#000000',
+              surface: '#000000',
+              card: '#0c0c0c',
+              elevated: '#181818',
+              border: '#2c2c2c',
+              muted: '#a3a3a3',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      background-color: #000000;
+      color: #ffffff;
+      overscroll-behavior-y: none;
+    }
+    /* スマホノッチ・ホームバー対応 (Safe Area) */
+    .safe-header {
+      padding-top: max(0.625rem, env(safe-area-inset-top));
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+    .safe-footer {
+      padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+    .safe-drawer-header {
+      padding-top: max(0.875rem, env(safe-area-inset-top));
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
+    .safe-drawer-footer {
+      padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+      padding-left: max(0.875rem, env(safe-area-inset-left));
+      padding-right: max(0.875rem, env(safe-area-inset-right));
+    }
+    /* スクロールバーの視認性と洗練感の両立 */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #000000;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #333333;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #525252;
+    }
+    /* ドラッグ＆ドロップ時のハイライト */
+    .drop-active {
+      border-color: #ffffff !important;
+      background-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    /* トグルスイッチアニメーション */
+    .toggle-track {
+      transition: background-color 0.2s ease;
+    }
+    .toggle-thumb {
+      transition: transform 0.2s ease;
+    }
+    /* iOSのselectオプション文字色対策 */
+    select option {
+      background-color: #0c0c0c;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-full flex flex-col overflow-hidden bg-black text-white font-sans antialiased selection:bg-white/25 selection:text-white">
+
+  <!-- ==================== スティッキー・トップヘッダー ==================== -->
+  <header class="shrink-0 bg-black/95 backdrop-blur-md border-b border-base-border pb-2.5 safe-header z-20">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <!-- 左側：プロファイル名＆総推定トークン数 -->
+      <button
+        id="headerProfileBtn"
+        type="button"
+        class="flex items-center gap-2.5 min-w-0 bg-base-card hover:bg-base-elevated active:scale-[0.99] border border-base-border rounded-xl px-3 py-2 text-left transition"
+        title="プロファイル・指示・ナレッジ設定を開く"
+      >
+        <span class="shrink-0 w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.75)]"></span>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="headerProfileName" class="text-sm font-semibold text-white truncate max-w-[120px] sm:max-w-[230px]">デフォルトプロファイル</span>
+            <svg class="w-3.5 h-3.5 text-base-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] text-base-muted mt-0.5 font-mono leading-none">
+            <span id="headerTotalTokens" class="text-white/90">~0 tok</span>
+            <span class="opacity-50">|</span>
+            <span id="headerKnowledgeBadge" class="text-white/80">知識:0</span>
+          </div>
+        </div>
+      </button>
+
+      <!-- 右側：設定ドロワー＆会話リセット -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="openDrawerBtn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-base-card hover:bg-base-elevated border border-white/30 text-white text-xs font-semibold transition active:scale-95"
+          title="指示＆ナレッジ設定を開く"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span class="hidden sm:inline">指示＆ナレッジ設定</span>
+          <span class="sm:hidden">設定</span>
+        </button>
+
+        <button
+          id="resetChatBtn"
+          type="button"
+          class="flex items-center gap-1 px-2.5 py-2.5 rounded-xl bg-base-card hover:bg-rose-950/60 border border-base-border hover:border-rose-500/50 text-white hover:text-rose-200 text-xs font-medium transition active:scale-95"
+          title="指示とナレッジを維持したまま会話履歴のみリセット"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden md:inline">会話リセット</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== メインチャットビュー ==================== -->
+  <main id="chatContainer" class="flex-1 overflow-y-auto bg-black px-3 py-4 scroll-smooth">
+    <div class="max-w-3xl mx-auto flex flex-col gap-4 pb-4">
+
+      <!-- 初期ウェルカム画面（履歴が空のとき表示） -->
+      <section id="emptyState" class="bg-base-card border border-base-border rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="shrink-0 w-10 h-10 rounded-xl bg-black border border-white/25 flex items-center justify-center text-white">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 4h12l4 5-10 11L2 9l4-5zm0 0l2.5 5m9.5-5L15.5 9M2 9h20M8.5 9L12 20l3.5-11" />
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h1 class="text-base font-bold text-white tracking-tight">擬似Gem</h1>
+              <button
+                id="welcomeApiStatusBadge"
+                type="button"
+                class="text-[10px] font-mono px-2 py-0.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 transition"
+              >
+                APIキー未設定
+              </button>
+            </div>
+            <p class="text-xs text-white/80 mt-1 leading-relaxed">
+              公式 Gemini API の <span class="text-white font-mono underline decoration-white/30">systemInstruction</span> に「指示」と「添付ナレッジ (.docx / .pdf / .md / .txt)」を統合固定して出力傾向・文体維持力を検証できます。
+            </p>
+          </div>
+        </div>
+
+        <!-- 現在の設定サマリーカード -->
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-black border border-base-border rounded-xl p-2.5">
+            <div class="text-[10px] text-base-muted">指示テキスト</div>
+            <div id="welcomeInstrStat" class="text-xs font-mono font-semibold text-white mt-1">0字</div>
+          </div>
+          <div class="bg-black border border-base-border rounded-xl p-2.5">
+            <div class="text-[10px] text-base-muted">有効ナレッジ</div>
+            <div id="welcomeKnowStat" class="text-xs font-mono font-semibold text-white mt-1">0件</div>
+          </div>
+          <div class="bg-black border border-base-border rounded-xl p-2.5">
+            <div class="text-[10px] text-base-muted">Temp / Top-P</div>
+            <div id="welcomeParamStat" class="text-xs font-mono font-semibold text-white mt-1">1.00 / 0.95</div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button
+            id="welcomeOpenConfigBtn"
+            type="button"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-base-elevated hover:bg-neutral-800 active:scale-[0.99] border border-white/40 text-white text-xs font-semibold flex items-center justify-center gap-2 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>APIキー・指示入力 ＆ ナレッジ添付を設定</span>
+          </button>
+        </div>
+
+        <div class="space-y-1.5 pt-1">
+          <div class="text-[11px] font-medium text-base-muted">テスト発話サンプル（タップで入力欄へセット）</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" class="quick-sample-btn text-left text-xs bg-black hover:bg-base-elevated border border-base-border rounded-xl p-3 text-white transition leading-relaxed">
+              （少し息を吐いて、隣に腰を下ろしながら）「……今日も一日お疲れ様。少しだけ、このまま話してもいいか？」
+            </button>
+            <button type="button" class="quick-sample-btn text-left text-xs bg-black hover:bg-base-elevated border border-base-border rounded-xl p-3 text-white transition leading-relaxed">
+              「なあ、さっきからずっと黙ってるけど……何か考えてるのか？」と顔を覗き込む。
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- メッセージ一覧コンテナ -->
+      <div id="messageList" class="flex flex-col gap-4"></div>
+
+      <!-- 生成中インジケータ -->
+      <div id="loadingIndicator" class="hidden self-start bg-base-card border border-base-border rounded-2xl px-4 py-3 shadow-lg">
+        <div class="flex items-center gap-3">
+          <div class="flex gap-1">
+            <span class="w-2 h-2 rounded-full bg-white animate-bounce" style="animation-delay: 0ms;"></span>
+            <span class="w-2 h-2 rounded-full bg-white/70 animate-bounce" style="animation-delay: 150ms;"></span>
+            <span class="w-2 h-2 rounded-full bg-white animate-bounce" style="animation-delay: 300ms;"></span>
+          </div>
+          <span class="text-xs text-white/80 font-mono">Gemini 応答生成中... <span id="elapsedTimer" class="text-white">0.0s</span></span>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ==================== 下部固定ユーティリティ＆入力バー ==================== -->
+  <footer class="shrink-0 bg-black/95 backdrop-blur-md border-t border-base-border pt-2 safe-footer z-20">
+    <div class="max-w-3xl mx-auto space-y-2">
+
+      <!-- エラー表示バナー（再試行ボタン付き） -->
+      <div id="errorBanner" class="hidden bg-rose-950/90 border border-rose-500/60 text-white text-xs rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+        <span id="errorText" class="leading-snug flex-1">エラーが発生しました。</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="openSettingsFromErrorBtn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-white font-semibold text-[11px] transition">設定を開く</button>
+          <button id="retryLastBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-[11px] transition">再試行</button>
+          <button id="closeErrorBtn" type="button" class="p-1 text-white/70 hover:text-white">✕</button>
+        </div>
+      </div>
+
+      <!-- コンパクト・ユーティリティバー -->
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-1.5 min-w-0 overflow-hidden">
+          <button
+            id="toggleNarrationBtn"
+            type="button"
+            class="shrink-0 px-2.5 py-1 rounded-lg border border-white/35 bg-base-elevated text-white hover:bg-neutral-800 transition font-medium"
+            title="丸括弧のト書き・地の文の色分け表示を切替"
+          >
+            ( )ト書き分離: ON
+          </button>
+          <span id="footerActiveInfo" class="text-base-muted truncate font-mono hidden sm:inline">gemini-3-flash-preview</span>
+        </div>
+
+        <button
+          id="copyAllLogBtn"
+          type="button"
+          class="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-base-card hover:bg-base-elevated border border-base-border text-white transition font-medium"
+          title="プロファイル設定・添付ナレッジ一覧・全会話ログを一括コピー"
+        >
+          <svg class="w-3.5 h-3.5 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+          </svg>
+          <span>検証ログを一括コピー</span>
+        </button>
+      </div>
+
+      <!-- 入力フォーム（親指で押しやすい送信ボタン） -->
+      <form id="chatForm" class="flex items-end gap-2">
+        <div class="flex-1 bg-base-card border border-base-border focus-within:border-white/70 rounded-2xl px-3.5 py-2 transition">
+          <textarea
+            id="userInput"
+            rows="1"
+            placeholder="セリフやト書きを入力...（送信ボタンで送信）"
+            class="w-full bg-transparent text-sm text-white placeholder-base-muted resize-none focus:outline-none max-h-36 leading-relaxed"
+          ></textarea>
+        </div>
+        <button
+          id="sendBtn"
+          type="submit"
+          class="shrink-0 w-11 h-11 rounded-2xl bg-base-elevated hover:bg-neutral-800 active:scale-95 disabled:opacity-40 disabled:pointer-events-none border border-white/50 text-white flex items-center justify-center transition"
+          title="送信"
+        >
+          <svg class="w-5 h-5 translate-x-[1px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+          </svg>
+        </button>
+      </form>
+    </div>
+  </footer>
+
+  <!-- ==================== 指示＆ナレッジ設定ドロワー（モバイル全画面 / PCスライドオーバー） ==================== -->
+  <div id="drawerOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-40 hidden opacity-0 transition-opacity duration-200"></div>
+
+  <aside
+    id="settingsDrawer"
+    class="fixed inset-0 sm:inset-y-0 sm:right-0 sm:left-auto w-full sm:w-[540px] md:w-[600px] h-[100dvh] bg-black sm:border-l border-base-border z-50 flex flex-col transform translate-y-full sm:translate-y-0 sm:translate-x-full transition-transform duration-300 ease-out shadow-2xl"
+  >
+    <!-- ドロワーヘッダー -->
+    <div class="shrink-0 pb-3.5 safe-drawer-header border-b border-base-border bg-black flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-md bg-base-elevated border border-white/30 text-white text-[10px] font-mono font-bold uppercase shrink-0">擬似Gem</span>
+        <h2 class="text-sm font-bold text-white truncate">設定・指示＆ナレッジ</h2>
+      </div>
+      <button
+        id="closeDrawerBtn"
+        type="button"
+        class="p-2 rounded-xl bg-base-card hover:bg-base-elevated border border-base-border text-white transition"
+        title="閉じる"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- 容量超過時の警告バー（localStorage上限エラー時のみ表示） -->
+    <div id="storageWarningBanner" class="hidden shrink-0 bg-amber-950/90 border-b border-amber-500/50 px-4 py-2.5 text-xs text-amber-200 leading-relaxed">
+      <span class="font-bold">⚠️ ブラウザ保存容量の上限を超えました：</span>
+      現在読み込んでいる大きなナレッジはこのセッション中のみ有効です。永続保存するには不要なファイルやプロファイルを整理してください。
+    </div>
+
+    <!-- ドロワースクロール領域 -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-5 bg-black">
+
+      <!-- 0. Gemini API 接続設定（端末内のみ保存） -->
+      <section class="bg-base-card border border-base-border rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <label for="apiKeyInput" class="text-xs font-bold text-white">Gemini API 接続設定（端末内のみ保存）</label>
+          <span id="drawerApiStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-200">未設定</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <input
+            id="apiKeyInput"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="AIzaSy...（Google AI Studio の APIキー）"
+            class="flex-1 min-w-0 bg-black border border-base-border focus:border-white/70 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-base-muted focus:outline-none"
+          />
+          <button
+            id="toggleApiKeyVisBtn"
+            type="button"
+            class="shrink-0 px-2.5 py-2 rounded-xl bg-black hover:bg-base-elevated border border-base-border text-xs text-white transition"
+            title="表示切替"
+          >
+            表示
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="modelInput" class="text-[11px] font-semibold text-white/80 block">使用モデル</label>
+          <input
+            id="modelInput"
+            type="text"
+            list="geminiModelOptions"
+            spellcheck="false"
+            value="gemini-3-flash-preview"
+            placeholder="gemini-3-flash-preview"
+            class="w-full bg-black border border-base-border focus:border-white/70 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-base-muted focus:outline-none"
+          />
+          <datalist id="geminiModelOptions">
+            <option value="gemini-3-flash-preview"></option>
+            <option value="gemini-2.5-flash"></option>
+            <option value="gemini-2.5-pro"></option>
+            <option value="gemini-2.0-flash"></option>
+          </datalist>
+        </div>
+
+        <p class="text-[11px] text-base-muted leading-relaxed">
+          APIキーはこのブラウザの <code class="text-white/90">localStorage</code> のみに保存され、Google公式API以外へ送信されません。
+        </p>
+
+        <!-- PWAインストール案内（対応端末時のみボタン表示） -->
+        <button
+          id="pwaInstallBtn"
+          type="button"
+          class="hidden w-full py-2 px-3 rounded-xl bg-black hover:bg-base-elevated border border-white/35 text-xs font-semibold text-white transition"
+        >
+          ＋ ホーム画面に『擬似Gem』を追加する
+        </button>
+      </section>
+
+      <!-- 1. プロファイル切替セクション -->
+      <section class="bg-base-card border border-base-border rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <label for="profileSelect" class="text-xs font-bold text-white">プロファイル管理（自動保存）</label>
+          <span id="profileCountBadge" class="text-[11px] font-mono text-base-muted">1件</span>
+        </div>
+
+        <select
+          id="profileSelect"
+          class="w-full bg-black border border-base-border focus:border-white/70 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none"
+        ></select>
+
+        <div class="grid grid-cols-4 gap-1.5">
+          <button
+            id="newProfileBtn"
+            type="button"
+            class="py-2 px-2 rounded-xl bg-base-elevated hover:bg-neutral-800 border border-white/35 text-white text-xs font-semibold transition"
+          >
+            ＋ 新規
+          </button>
+          <button
+            id="duplicateProfileBtn"
+            type="button"
+            class="py-2 px-2 rounded-xl bg-black hover:bg-base-elevated border border-base-border text-white text-xs font-medium transition"
+          >
+            複製
+          </button>
+          <button
+            id="renameProfileBtn"
+            type="button"
+            class="py-2 px-2 rounded-xl bg-black hover:bg-base-elevated border border-base-border text-white text-xs font-medium transition"
+          >
+            名前変更
+          </button>
+          <button
+            id="deleteProfileBtn"
+            type="button"
+            class="py-2 px-2 rounded-xl bg-black hover:bg-rose-950/60 border border-base-border hover:border-rose-500/50 text-rose-300 text-xs font-medium transition"
+          >
+            削除
+          </button>
+        </div>
+
+        <!-- インライン名前変更フォーム -->
+        <div id="renameBox" class="hidden pt-2 border-t border-base-border flex items-center gap-2">
+          <input
+            id="renameInput"
+            type="text"
+            placeholder="例：国広 / 長義 / わんぱくぬい"
+            class="flex-1 bg-black border border-white/60 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
+          />
+          <button id="saveRenameBtn" type="button" class="px-3 py-2 rounded-xl bg-base-elevated hover:bg-neutral-700 border border-white/40 text-white text-xs font-semibold">確定</button>
+          <button id="cancelRenameBtn" type="button" class="px-2.5 py-2 rounded-xl bg-black text-base-muted hover:text-white text-xs">取消</button>
+        </div>
+      </section>
+
+      <!-- 2. 指示入力欄 (System Instruction) -->
+      <section class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label for="systemInstructionInput" class="text-xs font-bold text-white">指示入力欄（System Instruction）</label>
+          <span id="instrStatsBadge" class="text-[11px] font-mono text-white/90">0文字 (~0 tok)</span>
+        </div>
+        <textarea
+          id="systemInstructionInput"
+          rows="8"
+          placeholder="ここにペルソナ設定・口調ルール・出力フォーマットなどのシステムプロンプトを入力してください（複数万文字対応）。"
+          class="w-full bg-base-card border border-base-border focus:border-white/70 rounded-2xl p-3.5 text-xs sm:text-sm text-white placeholder-base-muted leading-relaxed resize-y focus:outline-none"
+        ></textarea>
+        <div class="flex items-center justify-between text-[11px] text-base-muted px-1">
+          <span>送信時に最上位の <code class="text-white">systemInstruction</code> へ固定されます</span>
+          <button id="clearInstrBtn" type="button" class="text-rose-400 hover:underline">指示をクリア</button>
+        </div>
+      </section>
+
+      <!-- 3. ナレッジ添付欄 (.docx / .pdf / .md / .txt) -->
+      <section class="bg-base-card border border-base-border rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-bold text-white">ナレッジ添付欄（複数ファイル対応）</h3>
+            <p class="text-[11px] text-base-muted mt-0.5">ブラウザ内で直接テキスト抽出し、ONのファイルだけ指示へ統合します</p>
+          </div>
+          <span id="knowledgeStatsBadge" class="text-[11px] font-mono text-white/90 shrink-0">0件 (~0 tok)</span>
+        </div>
+
+        <!-- ドラッグ＆ドロップ / タップ選択ゾーン -->
+        <div
+          id="dropZone"
+          class="relative border-2 border-dashed border-base-border hover:border-white/60 bg-black rounded-2xl p-4 text-center cursor-pointer transition group"
+        >
+          <input
+            id="fileInput"
+            type="file"
+            multiple
+            accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain,text/markdown"
+            class="hidden"
+          />
+          <div class="flex flex-col items-center gap-1.5 pointer-events-none">
+            <div class="w-9 h-9 rounded-xl bg-base-card border border-white/25 flex items-center justify-center text-white group-hover:scale-105 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p class="text-xs font-semibold text-white">タップしてファイルを選択、またはドロップ</p>
+            <p class="text-[11px] text-base-muted font-mono">.docx / .pdf / .md / .txt 対応</p>
+          </div>
+        </div>
+
+        <!-- 抽出中プログレス表示 -->
+        <div id="extractProgress" class="hidden bg-black border border-white/30 rounded-xl px-3 py-2 flex items-center gap-2.5 text-xs text-white">
+          <svg class="w-4 h-4 animate-spin shrink-0 text-white" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="extractProgressText">ファイルを解析中...</span>
+        </div>
+
+        <!-- 添付済みファイル一覧 -->
+        <div id="knowledgeList" class="space-y-2"></div>
+      </section>
+
+      <!-- 4. 生成パラメータ＆文体監査設定 -->
+      <section class="bg-base-card border border-base-border rounded-2xl p-3.5 space-y-4">
+        <h3 class="text-xs font-bold text-white">生成パラメータ＆監査オプション</h3>
+
+        <!-- Temperature -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-xs font-semibold text-white">Temperature</span>
+              <span class="text-[11px] text-base-muted ml-1.5">応答の揺らぎ (0.0〜2.0)</span>
+            </div>
+            <span id="tempValueDisplay" class="font-mono text-xs font-bold text-white bg-black border border-base-border px-2 py-0.5 rounded-lg">1.00</span>
+          </div>
+          <input
+            id="tempSlider"
+            type="range"
+            min="0"
+            max="2.0"
+            step="0.05"
+            value="1.0"
+            class="w-full accent-white cursor-pointer h-2 bg-black rounded-lg"
+          />
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-temp="0.40" class="temp-preset-btn py-1 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-[11px] text-white font-mono">0.40 厳密</button>
+            <button type="button" data-temp="0.80" class="temp-preset-btn py-1 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-[11px] text-white font-mono">0.80 安定</button>
+            <button type="button" data-temp="1.00" class="temp-preset-btn py-1 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-[11px] text-white font-mono">1.00 標準</button>
+            <button type="button" data-temp="1.35" class="temp-preset-btn py-1 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-[11px] text-white font-mono">1.35 豊潤</button>
+          </div>
+        </div>
+
+        <!-- Top-P -->
+        <div class="space-y-2 pt-2 border-t border-base-border/70">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-xs font-semibold text-white">Top-P</span>
+              <span class="text-[11px] text-base-muted ml-1.5">語彙選択の累積確率 (0.1〜1.0)</span>
+            </div>
+            <span id="topPValueDisplay" class="font-mono text-xs font-bold text-white bg-black border border-base-border px-2 py-0.5 rounded-lg">0.95</span>
+          </div>
+          <input
+            id="topPSlider"
+            type="range"
+            min="0.1"
+            max="1.0"
+            step="0.05"
+            value="0.95"
+            class="w-full accent-white cursor-pointer h-2 bg-black rounded-lg"
+          />
+        </div>
+
+        <!-- 文体監査バッジ表示トグル -->
+        <div class="pt-2 border-t border-base-border/70 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-white">文体監査バッジを表示</div>
+            <p class="text-[11px] text-base-muted">文字数・推定トークン・読点率・反復ループ警告を応答下部に表示</p>
+          </div>
+          <button
+            id="auditorToggleSwitch"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            class="relative shrink-0 w-11 h-6 rounded-full bg-white/35 border border-white/40 toggle-track focus:outline-none"
+          >
+            <span class="block w-4 h-4 rounded-full bg-white shadow transform translate-x-6 toggle-thumb"></span>
+          </button>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ドロワー下部アクション -->
+    <div class="shrink-0 pt-3.5 safe-drawer-footer border-t border-base-border bg-black">
+      <button
+        id="applyDrawerBtn"
+        type="button"
+        class="w-full py-3 rounded-xl bg-base-elevated hover:bg-neutral-800 active:scale-[0.99] border border-white/45 text-white text-sm font-semibold shadow-lg transition"
+      >
+        設定を適用してチャットへ戻る
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== ナレッジ本文プレビューモーダル ==================== -->
+  <div id="previewModal" class="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-black border border-base-border rounded-2xl w-full max-w-2xl max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="shrink-0 px-4 py-3 border-b border-base-border flex items-center justify-between gap-2 bg-base-card">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="previewTypeBadge" class="px-1.5 py-0.5 rounded bg-base-elevated border border-white/25 text-white text-[10px] font-mono uppercase">.docx</span>
+            <h3 id="previewFileName" class="text-sm font-bold text-white truncate">filename.docx</h3>
+          </div>
+          <div id="previewFileStats" class="text-[11px] font-mono text-base-muted mt-0.5">0文字 / ~0 tok</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="copyPreviewTextBtn" type="button" class="px-3 py-1.5 rounded-lg bg-base-elevated hover:bg-neutral-700 border border-base-border text-xs text-white font-medium transition">本文コピー</button>
+          <button id="closePreviewBtn" type="button" class="p-1.5 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-white transition">✕</button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto p-4 bg-black">
+        <pre id="previewContent" class="whitespace-pre-wrap break-words font-sans text-xs sm:text-sm text-white leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== カスタム確認モーダル (alert/confirm代替) ==================== -->
+  <div id="confirmModal" class="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-base-card border border-base-border rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold text-white">確認</h3>
+      <p id="confirmMessage" class="text-xs sm:text-sm text-white/85 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-black hover:bg-base-elevated border border-base-border text-xs font-medium text-white transition">キャンセル</button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== トースト通知 ==================== -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-2 transition-all duration-200">
+    <div class="bg-base-elevated/95 border border-white/30 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 whitespace-nowrap">
+      <span id="toastDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">保存しました</span>
+    </div>
+  </div>
+
+  <!-- ==================== アプリケーションスクリプト ==================== -->
+  <script>
+    /**
+     * 擬似Gem（スマホホーム画面対応PWA / ナレッジ検証スタジオ）
+     * - Gemini API へ systemInstruction + 添付ナレッジを統合送信
+     * - .docx (mammoth.js) / .pdf (pdf.js) / .md / .txt のブラウザ内リアルタイム抽出
+     * - プロファイル別 localStorage 永続化 (QuotaExceededError 保護)
+     * - 文体監査機能（文字数 / 推定トークン / 読点率チェック / 反復ループ検知）
+     */
+
+    // PDF.js ワーカー設定
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const DEFAULT_MODEL = 'gemini-3-flash-preview';
+
+    const STORAGE_KEYS = {
+      PROFILES: 'gem_knowledge_studio_profiles_v2',
+      ACTIVE_ID: 'gem_knowledge_studio_active_id_v2',
+      UI_PREFS: 'gem_knowledge_studio_ui_prefs_v2',
+      API_KEY: 'giji_gem_api_key_v1',
+      MODEL: 'giji_gem_model_v1',
+    };
+
+    /** デフォルトの初期プロファイル生成 */
+    function createDefaultProfile(name = 'デフォルトプロファイル') {
+      return {
+        id: 'prof-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        name: name,
+        systemInstruction: '',
+        temperature: 1.0,
+        topP: 0.95,
+        showAuditor: true,
+        // knowledgeFiles: [{ id, name, ext, text, enabled, addedAt }]
+        knowledgeFiles: []
+      };
+    }
+
+    /** アプリ状態 */
+    let state = {
+      profiles: [],
+      activeProfileId: '',
+      messages: [], // [{ id, role: 'user'|'model', text, timestamp }]
+      narrationHighlight: true,
+      apiKey: '',
+      model: DEFAULT_MODEL,
+      isGenerating: false,
+      timerInterval: null,
+      confirmCallback: null,
+      previewingText: '',
+      storageExceeded: false,
+      deferredInstallPrompt: null,
+    };
+
+    /** DOM参照 */
+    const els = {
+      headerProfileBtn: document.getElementById('headerProfileBtn'),
+      headerProfileName: document.getElementById('headerProfileName'),
+      headerTotalTokens: document.getElementById('headerTotalTokens'),
+      headerKnowledgeBadge: document.getElementById('headerKnowledgeBadge'),
+      openDrawerBtn: document.getElementById('openDrawerBtn'),
+      resetChatBtn: document.getElementById('resetChatBtn'),
+
+      chatContainer: document.getElementById('chatContainer'),
+      emptyState: document.getElementById('emptyState'),
+      welcomeApiStatusBadge: document.getElementById('welcomeApiStatusBadge'),
+      welcomeInstrStat: document.getElementById('welcomeInstrStat'),
+      welcomeKnowStat: document.getElementById('welcomeKnowStat'),
+      welcomeParamStat: document.getElementById('welcomeParamStat'),
+      welcomeOpenConfigBtn: document.getElementById('welcomeOpenConfigBtn'),
+      messageList: document.getElementById('messageList'),
+      loadingIndicator: document.getElementById('loadingIndicator'),
+      elapsedTimer: document.getElementById('elapsedTimer'),
+
+      errorBanner: document.getElementById('errorBanner'),
+      errorText: document.getElementById('errorText'),
+      openSettingsFromErrorBtn: document.getElementById('openSettingsFromErrorBtn'),
+      retryLastBtn: document.getElementById('retryLastBtn'),
+      closeErrorBtn: document.getElementById('closeErrorBtn'),
+      toggleNarrationBtn: document.getElementById('toggleNarrationBtn'),
+      footerActiveInfo: document.getElementById('footerActiveInfo'),
+      copyAllLogBtn: document.getElementById('copyAllLogBtn'),
+      chatForm: document.getElementById('chatForm'),
+      userInput: document.getElementById('userInput'),
+      sendBtn: document.getElementById('sendBtn'),
+
+      drawerOverlay: document.getElementById('drawerOverlay'),
+      settingsDrawer: document.getElementById('settingsDrawer'),
+      closeDrawerBtn: document.getElementById('closeDrawerBtn'),
+      applyDrawerBtn: document.getElementById('applyDrawerBtn'),
+      storageWarningBanner: document.getElementById('storageWarningBanner'),
+
+      apiKeyInput: document.getElementById('apiKeyInput'),
+      toggleApiKeyVisBtn: document.getElementById('toggleApiKeyVisBtn'),
+      drawerApiStatusBadge: document.getElementById('drawerApiStatusBadge'),
+      modelInput: document.getElementById('modelInput'),
+      pwaInstallBtn: document.getElementById('pwaInstallBtn'),
+
+      profileSelect: document.getElementById('profileSelect'),
+      profileCountBadge: document.getElementById('profileCountBadge'),
+      newProfileBtn: document.getElementById('newProfileBtn'),
+      duplicateProfileBtn: document.getElementById('duplicateProfileBtn'),
+      renameProfileBtn: document.getElementById('renameProfileBtn'),
+      deleteProfileBtn: document.getElementById('deleteProfileBtn'),
+      renameBox: document.getElementById('renameBox'),
+      renameInput: document.getElementById('renameInput'),
+      saveRenameBtn: document.getElementById('saveRenameBtn'),
+      cancelRenameBtn: document.getElementById('cancelRenameBtn'),
+
+      systemInstructionInput: document.getElementById('systemInstructionInput'),
+      instrStatsBadge: document.getElementById('instrStatsBadge'),
+      clearInstrBtn: document.getElementById('clearInstrBtn'),
+
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      extractProgress: document.getElementById('extractProgress'),
+      extractProgressText: document.getElementById('extractProgressText'),
+      knowledgeList: document.getElementById('knowledgeList'),
+      knowledgeStatsBadge: document.getElementById('knowledgeStatsBadge'),
+
+      tempSlider: document.getElementById('tempSlider'),
+      tempValueDisplay: document.getElementById('tempValueDisplay'),
+      topPSlider: document.getElementById('topPSlider'),
+      topPValueDisplay: document.getElementById('topPValueDisplay'),
+      auditorToggleSwitch: document.getElementById('auditorToggleSwitch'),
+
+      previewModal: document.getElementById('previewModal'),
+      previewTypeBadge: document.getElementById('previewTypeBadge'),
+      previewFileName: document.getElementById('previewFileName'),
+      previewFileStats: document.getElementById('previewFileStats'),
+      previewContent: document.getElementById('previewContent'),
+      copyPreviewTextBtn: document.getElementById('copyPreviewTextBtn'),
+      closePreviewBtn: document.getElementById('closePreviewBtn'),
+
+      confirmModal: document.getElementById('confirmModal'),
+      confirmTitle: document.getElementById('confirmTitle'),
+      confirmMessage: document.getElementById('confirmMessage'),
+      confirmCancelBtn: document.getElementById('confirmCancelBtn'),
+      confirmOkBtn: document.getElementById('confirmOkBtn'),
+
+      toast: document.getElementById('toast'),
+      toastDot: document.getElementById('toastDot'),
+      toastMessage: document.getElementById('toastMessage'),
+    };
+
+    // ==================== 初期化＆永続化 ====================
+    function initApp() {
+      try {
+        const rawProfiles = localStorage.getItem(STORAGE_KEYS.PROFILES);
+        const rawActiveId = localStorage.getItem(STORAGE_KEYS.ACTIVE_ID);
+        const rawUi = localStorage.getItem(STORAGE_KEYS.UI_PREFS);
+        const rawApiKey = localStorage.getItem(STORAGE_KEYS.API_KEY);
+        const rawModel = localStorage.getItem(STORAGE_KEYS.MODEL);
+
+        if (rawProfiles) {
+          const parsed = JSON.parse(rawProfiles);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.profiles = parsed.map(p => ({
+              ...createDefaultProfile(p.name || '名称未設定'),
+              ...p,
+              knowledgeFiles: Array.isArray(p.knowledgeFiles) ? p.knowledgeFiles : []
+            }));
+          }
+        }
+        if (state.profiles.length === 0) {
+          state.profiles = [createDefaultProfile('デフォルトプロファイル')];
+        }
+
+        if (rawActiveId && state.profiles.some(p => p.id === rawActiveId)) {
+          state.activeProfileId = rawActiveId;
+        } else {
+          state.activeProfileId = state.profiles[0].id;
+        }
+
+        if (rawUi) {
+          const ui = JSON.parse(rawUi);
+          if (typeof ui.narrationHighlight === 'boolean') {
+            state.narrationHighlight = ui.narrationHighlight;
+          }
+        }
+
+        if (typeof rawApiKey === 'string') {
+          state.apiKey = rawApiKey.trim();
+        }
+        if (typeof rawModel === 'string' && rawModel.trim()) {
+          state.model = rawModel.trim();
+        }
+      } catch (e) {
+        state.profiles = [createDefaultProfile('デフォルトプロファイル')];
+        state.activeProfileId = state.profiles[0].id;
+      }
+
+      persistState();
+      syncAllUI();
+      bindEvents();
+      registerServiceWorker();
+    }
+
+    /** Service Worker 登録（PWA対応） */
+    function registerServiceWorker() {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    }
+
+    /** localStorage への保存（QuotaExceededError を安全にハンドリング） */
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(state.profiles));
+        localStorage.setItem(STORAGE_KEYS.ACTIVE_ID, state.activeProfileId);
+        localStorage.setItem(STORAGE_KEYS.UI_PREFS, JSON.stringify({
+          narrationHighlight: state.narrationHighlight
+        }));
+        localStorage.setItem(STORAGE_KEYS.API_KEY, state.apiKey);
+        localStorage.setItem(STORAGE_KEYS.MODEL, state.model || DEFAULT_MODEL);
+        state.storageExceeded = false;
+        els.storageWarningBanner.classList.add('hidden');
+      } catch (err) {
+        state.storageExceeded = true;
+        els.storageWarningBanner.classList.remove('hidden');
+        if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+          showToast('保存容量上限を超過しました（このセッション中のみ保持）', 'amber');
+        }
+      }
+    }
+
+    function getActiveProfile() {
+      return state.profiles.find(p => p.id === state.activeProfileId) || state.profiles[0];
+    }
+
+    // ==================== トークン推定＆ペイロード結合 ====================
+    /** 日本語混在テキストの推定トークン数算出 */
+    function estimateTokens(text) {
+      if (!text) return 0;
+      let nonAscii = 0;
+      let ascii = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (text.charCodeAt(i) > 127) nonAscii++;
+        else ascii++;
+      }
+      return Math.ceil(nonAscii * 1.15 + ascii * 0.28);
+    }
+
+    /** 有効な指示とナレッジファイルを明確な区切りで結合 */
+    function buildCombinedSystemInstruction(profile) {
+      const blocks = [];
+      const instr = (profile.systemInstruction || '').trim();
+      if (instr) {
+        blocks.push(`[指示]\n${instr}`);
+      }
+      const activeFiles = (profile.knowledgeFiles || []).filter(f => f.enabled && f.text && f.text.trim());
+      activeFiles.forEach(file => {
+        blocks.push(`[添付ナレッジ: ${file.name}]\n${file.text.trim()}`);
+      });
+      return blocks.join('\n\n');
+    }
+
+    // ==================== 全体UI同期 ====================
+    function syncAllUI() {
+      syncApiStatusUI();
+      syncMetricsAndHeader();
+      syncDrawerUI();
+      updateNarrationToggleBtn();
+      renderMessages();
+    }
+
+    function syncApiStatusUI() {
+      const hasKey = Boolean(state.apiKey && state.apiKey.trim());
+      const activeModel = (state.model || DEFAULT_MODEL).trim();
+
+      if (els.footerActiveInfo) {
+        els.footerActiveInfo.textContent = activeModel;
+      }
+
+      if (hasKey) {
+        els.welcomeApiStatusBadge.textContent = 'APIキー設定済';
+        els.welcomeApiStatusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition';
+        els.drawerApiStatusBadge.textContent = '設定済';
+        els.drawerApiStatusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
+      } else {
+        els.welcomeApiStatusBadge.textContent = 'APIキー未設定';
+        els.welcomeApiStatusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 transition';
+        els.drawerApiStatusBadge.textContent = '未設定';
+        els.drawerApiStatusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-200';
+      }
+    }
+
+    function syncMetricsAndHeader() {
+      const profile = getActiveProfile();
+      const instrText = profile.systemInstruction || '';
+      const activeFiles = (profile.knowledgeFiles || []).filter(f => f.enabled);
+      const knowledgeText = activeFiles.map(f => f.text || '').join('\n');
+      const chatText = state.messages.map(m => m.text || '').join('\n');
+
+      const instrTokens = estimateTokens(instrText);
+      const knowledgeTokens = estimateTokens(knowledgeText);
+      const chatTokens = estimateTokens(chatText);
+      const totalTokens = instrTokens + knowledgeTokens + chatTokens;
+
+      els.headerProfileName.textContent = profile.name;
+      els.headerTotalTokens.textContent = `~${totalTokens.toLocaleString()} tok`;
+      els.headerKnowledgeBadge.textContent = `知識:${activeFiles.length}`;
+
+      els.welcomeInstrStat.textContent = `${instrText.length.toLocaleString()}字`;
+      els.welcomeKnowStat.textContent = `${activeFiles.length}件 (~${knowledgeTokens.toLocaleString()}tok)`;
+      els.welcomeParamStat.textContent = `${Number(profile.temperature).toFixed(2)} / ${Number(profile.topP).toFixed(2)}`;
+
+      els.instrStatsBadge.textContent = `${instrText.length.toLocaleString()}文字 (~${instrTokens.toLocaleString()} tok)`;
+      els.knowledgeStatsBadge.textContent = `有効 ${activeFiles.length}/${(profile.knowledgeFiles || []).length}件 (~${knowledgeTokens.toLocaleString()} tok)`;
+    }
+
+    function syncDrawerUI() {
+      const profile = getActiveProfile();
+
+      // API設定反映
+      els.apiKeyInput.value = state.apiKey || '';
+      els.modelInput.value = state.model || DEFAULT_MODEL;
+      syncApiStatusUI();
+
+      // プロファイル一覧更新
+      els.profileSelect.innerHTML = '';
+      state.profiles.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        const activeDocs = (p.knowledgeFiles || []).filter(f => f.enabled).length;
+        opt.textContent = `${p.name}（知識:${activeDocs}件）`;
+        if (p.id === profile.id) opt.selected = true;
+        els.profileSelect.appendChild(opt);
+      });
+      els.profileCountBadge.textContent = `${state.profiles.length}件保存中`;
+
+      // 入力値・スライダー反映
+      els.systemInstructionInput.value = profile.systemInstruction || '';
+      els.tempSlider.value = profile.temperature;
+      els.tempValueDisplay.textContent = Number(profile.temperature).toFixed(2);
+      els.topPSlider.value = profile.topP;
+      els.topPValueDisplay.textContent = Number(profile.topP).toFixed(2);
+      updateAuditorSwitchUI(profile.showAuditor);
+      els.renameBox.classList.add('hidden');
+
+      renderKnowledgeList();
+      syncMetricsAndHeader();
+    }
+
+    function updateAuditorSwitchUI(isOn) {
+      els.auditorToggleSwitch.setAttribute('aria-checked', String(isOn));
+      const thumb = els.auditorToggleSwitch.querySelector('.toggle-thumb');
+      if (isOn) {
+        els.auditorToggleSwitch.classList.remove('bg-neutral-800', 'border-base-border');
+        els.auditorToggleSwitch.classList.add('bg-white/35', 'border-white/40');
+        thumb.classList.remove('translate-x-1', 'bg-neutral-400');
+        thumb.classList.add('translate-x-6', 'bg-white');
+      } else {
+        els.auditorToggleSwitch.classList.remove('bg-white/35', 'border-white/40');
+        els.auditorToggleSwitch.classList.add('bg-neutral-800', 'border-base-border');
+        thumb.classList.remove('translate-x-6', 'bg-white');
+        thumb.classList.add('translate-x-1', 'bg-neutral-400');
+      }
+    }
+
+    function updateNarrationToggleBtn() {
+      if (state.narrationHighlight) {
+        els.toggleNarrationBtn.textContent = '( )ト書き分離: ON';
+        els.toggleNarrationBtn.className = 'shrink-0 px-2.5 py-1 rounded-lg border border-white/35 bg-base-elevated text-white hover:bg-neutral-800 transition font-medium';
+      } else {
+        els.toggleNarrationBtn.textContent = '( )ト書き分離: OFF';
+        els.toggleNarrationBtn.className = 'shrink-0 px-2.5 py-1 rounded-lg border border-base-border bg-base-card text-base-muted hover:text-white transition font-medium';
+      }
+    }
+
+    // ==================== ナレッジファイル抽出・管理 ====================
+    /** ファイル拡張子に応じたバッジ色クラスを返す */
+    function getExtBadgeClass(ext) {
+      switch (ext) {
+        case '.docx': return 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+        case '.pdf':  return 'bg-rose-500/15 text-rose-300 border-rose-500/35';
+        case '.md':   return 'bg-violet-500/15 text-violet-300 border-violet-500/35';
+        default:      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+      }
+    }
+
+    /** PDF.js を用いた段落配慮テキスト抽出 */
+    async function extractTextFromPdf(arrayBuffer) {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF解析ライブラリ(PDF.js)の読み込みに失敗しました。通信環境を確認してください。');
+      }
+      const loadingTask = window.pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+      const pdf = await loadingTask.promise;
+      const pages = [];
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        els.extractProgressText.textContent = `PDFを解析中... (${pageNum}/${pdf.numPages}ページ)`;
+        const page = await pdf.getPage(pageNum);
+        const content = await page.getTextContent();
+
+        let pageStr = '';
+        let lastY = null;
+        for (const item of content.items) {
+          const str = item.str || '';
+          const currentY = item.transform ? item.transform[5] : null;
+          if (lastY !== null && currentY !== null && Math.abs(currentY - lastY) > 6) {
+            pageStr += '\n';
+          }
+          pageStr += str;
+          if (item.hasEOL) {
+            pageStr += '\n';
+          }
+          lastY = currentY;
+        }
+        pages.push(pageStr.trim());
+      }
+      return pages.filter(Boolean).join('\n\n').trim();
+    }
+
+    /** mammoth.js を用いた .docx テキスト抽出 */
+    async function extractTextFromDocx(arrayBuffer) {
+      if (!window.mammoth) {
+        throw new Error('Word解析ライブラリ(mammoth.js)の読み込みに失敗しました。通信環境を確認してください。');
+      }
+      const result = await window.mammoth.extractRawText({ arrayBuffer });
+      return (result.value || '').trim();
+    }
+
+    /** 複数ファイルのアップロード＆テキスト抽出処理 */
+    async function handleFileUploads(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const profile = getActiveProfile();
+      const files = Array.from(fileList);
+
+      els.extractProgress.classList.remove('hidden');
+      let addedCount = 0;
+      let failedNames = [];
+
+      for (const file of files) {
+        const lower = file.name.toLowerCase();
+        const extMatch = lower.match(/\.(docx|pdf|md|txt)$/);
+        if (!extMatch) {
+          failedNames.push(`${file.name}（未対応形式）`);
+          continue;
+        }
+        const ext = '.' + extMatch[1];
+        els.extractProgressText.textContent = `「${file.name}」からテキストを抽出中...`;
+
+        try {
+          let extractedText = '';
+          if (ext === '.docx') {
+            const buf = await file.arrayBuffer();
+            extractedText = await extractTextFromDocx(buf);
+          } else if (ext === '.pdf') {
+            const buf = await file.arrayBuffer();
+            extractedText = await extractTextFromPdf(buf);
+          } else {
+            extractedText = (await file.text()).trim();
+          }
+
+          if (!extractedText) {
+            failedNames.push(`${file.name}（テキストが空／画像PDFの可能性）`);
+            continue;
+          }
+
+          profile.knowledgeFiles.push({
+            id: 'doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            name: file.name,
+            ext: ext,
+            text: extractedText,
+            enabled: true,
+            addedAt: new Date().toISOString()
+          });
+          addedCount++;
+        } catch (err) {
+          failedNames.push(`${file.name}（抽出失敗）`);
+        }
+      }
+
+      els.extractProgress.classList.add('hidden');
+      els.fileInput.value = '';
+
+      if (addedCount > 0) {
+        persistState();
+        renderKnowledgeList();
+        syncMetricsAndHeader();
+        showToast(`${addedCount}件のナレッジを追加しました`);
+      }
+      if (failedNames.length > 0) {
+        showToast(`読込不可: ${failedNames.join(' / ')}`, 'amber');
+      }
+    }
+
+    /** 添付済みナレッジ一覧のレンダリング */
+    function renderKnowledgeList() {
+      const profile = getActiveProfile();
+      const list = profile.knowledgeFiles || [];
+
+      if (list.length === 0) {
+        els.knowledgeList.innerHTML = `
+          <div class="text-center py-4 px-3 rounded-xl bg-black border border-base-border text-xs text-base-muted">
+            添付されたナレッジファイルはまだありません
+          </div>
+        `;
+        return;
+      }
+
+      els.knowledgeList.innerHTML = '';
+      list.forEach(file => {
+        const chars = (file.text || '').length;
+        const toks = estimateTokens(file.text || '');
+        const badgeClass = getExtBadgeClass(file.ext);
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl border p-3 transition flex flex-col gap-2.5 ${
+          file.enabled
+            ? 'bg-black border-base-border'
+            : 'bg-black/60 border-base-border/50 opacity-60'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="shrink-0 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase rounded border ${badgeClass}">${escapeHtml(file.ext)}</span>
+                <span class="text-xs font-semibold text-white truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+              </div>
+              <div class="text-[11px] font-mono text-base-muted mt-1">
+                ${chars.toLocaleString()}文字 / ~${toks.toLocaleString()} tok
+              </div>
+            </div>
+
+            <!-- 有効/無効トグル -->
+            <button
+              type="button"
+              data-toggle-doc="${file.id}"
+              role="switch"
+              aria-checked="${file.enabled}"
+              class="doc-toggle-btn relative shrink-0 w-10 h-5 rounded-full border toggle-track focus:outline-none ${file.enabled ? 'bg-white/35 border-white/40' : 'bg-neutral-800 border-base-border'}"
+              title="このナレッジの有効/無効を切替"
+            >
+              <span class="block w-3.5 h-3.5 rounded-full shadow transform toggle-thumb ${file.enabled ? 'translate-x-5 bg-white' : 'translate-x-1 bg-neutral-400'}"></span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-end gap-1.5 pt-1 border-t border-base-border/60">
+            <button
+              type="button"
+              data-preview-doc="${file.id}"
+              class="doc-preview-btn px-2.5 py-1 rounded-lg bg-base-card hover:bg-base-elevated border border-base-border text-[11px] text-white font-medium transition"
+            >
+              プレビュー
+            </button>
+            <button
+              type="button"
+              data-delete-doc="${file.id}"
+              class="doc-delete-btn px-2.5 py-1 rounded-lg bg-base-card hover:bg-rose-950/60 border border-base-border hover:border-rose-500/40 text-[11px] text-rose-300 font-medium transition"
+            >
+              削除
+            </button>
+          </div>
+        `;
+
+        els.knowledgeList.appendChild(card);
+      });
+
+      // トグルイベント
+      els.knowledgeList.querySelectorAll('.doc-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-toggle-doc');
+          const target = profile.knowledgeFiles.find(f => f.id === id);
+          if (target) {
+            target.enabled = !target.enabled;
+            persistState();
+            renderKnowledgeList();
+            syncMetricsAndHeader();
+          }
+        });
+      });
+
+      // プレビューイベント
+      els.knowledgeList.querySelectorAll('.doc-preview-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-preview-doc');
+          const target = profile.knowledgeFiles.find(f => f.id === id);
+          if (target) openPreviewModal(target);
+        });
+      });
+
+      // 削除イベント
+      els.knowledgeList.querySelectorAll('.doc-delete-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-doc');
+          const target = profile.knowledgeFiles.find(f => f.id === id);
+          if (!target) return;
+          openConfirmModal(
+            'ナレッジファイルの削除',
+            `「${target.name}」をこのプロファイルから削除しますか？`,
+            () => {
+              profile.knowledgeFiles = profile.knowledgeFiles.filter(f => f.id !== id);
+              persistState();
+              renderKnowledgeList();
+              syncMetricsAndHeader();
+              showToast('ナレッジファイルを削除しました');
+            }
+          );
+        });
+      });
+    }
+
+    // ==================== 文体監査エンジン（読点率＆反復ループ検知） ====================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * AI応答テキストを監査：
+     * 1. 文字数・推定トークン数
+     * 2. 読点率（ブツ切り句読点の検出：8%超で注意、10%超で警告）
+     * 3. 反復チェック（直近エコー「熱くなる、熱くなる」や同一短文の3回以上繰り返しを検出）
+     */
+    function auditStyle(text) {
+      const chars = text.length;
+      const tokens = estimateTokens(text);
+      const commas = (text.match(/、/g) || []).length;
+      const commaRate = chars > 0 ? (commas / chars) * 100 : 0;
+
+      // 連続エコー反復の検知（例：引き寄せる、引き寄せる / 乱れる。乱れる）
+      const echoSamples = new Set();
+      const echoRegex = /([一-龥ぁ-んァ-ヶー]{3,12})[、。…\.\s　]{0,4}\1/g;
+      let match;
+      while ((match = echoRegex.exec(text)) !== null) {
+        const phrase = match[1];
+        if (phrase.length >= 3) {
+          echoSamples.add(phrase);
+        }
+      }
+
+      // 同一文節・短文の3回以上リピート検知
+      const clauses = text
+        .split(/[。！？\n\(\)（）「」]/)
+        .map(s => s.trim())
+        .filter(s => s.length >= 5);
+      const counts = {};
+      clauses.forEach(c => {
+        counts[c] = (counts[c] || 0) + 1;
+        if (counts[c] >= 3) {
+          echoSamples.add(c.slice(0, 12));
+        }
+      });
+
+      return {
+        chars,
+        tokens,
+        commas,
+        commaRate,
+        echoCount: echoSamples.size,
+        echoExamples: Array.from(echoSamples).slice(0, 3)
+      };
+    }
+
+    /** ト書き ( ... ) / （ ... ） を柔らかなミュートトーンで分離レンダリング */
+    function formatModelHtml(rawText) {
+      const escaped = escapeHtml(rawText);
+      if (!state.narrationHighlight) {
+        return `<div class="whitespace-pre-wrap leading-relaxed text-sm text-white">${escaped}</div>`;
+      }
+
+      const lines = escaped.split('\n');
+      const rendered = lines.map(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return '<div class="h-2.5"></div>';
+
+        // 行全体が丸括弧で囲まれたト書き・心理描写
+        if ((trimmed.startsWith('(') && trimmed.endsWith(')')) || (trimmed.startsWith('（') && trimmed.endsWith('）'))) {
+          return `<div class="my-1 px-3 py-2 rounded-xl bg-black border-l-2 border-white/40 text-xs sm:text-[13px] text-neutral-300 leading-relaxed">${trimmed}</div>`;
+        }
+
+        // 文中の一部に括弧ト書きが含まれる場合
+        const styled = line.replace(
+          /([\(（][^\)）]+[\)）])/g,
+          '<span class="text-neutral-300 bg-black px-1 rounded">$1</span>'
+        );
+        return `<div class="text-sm text-white leading-relaxed">${styled}</div>`;
+      });
+
+      return `<div class="space-y-1">${rendered.join('')}</div>`;
+    }
+
+    // ==================== チャットメッセージ描画 ====================
+    function renderMessages() {
+      const profile = getActiveProfile();
+
+      if (state.messages.length === 0) {
+        els.emptyState.classList.remove('hidden');
+        els.messageList.innerHTML = '';
+        syncMetricsAndHeader();
+        return;
+      }
+
+      els.emptyState.classList.add('hidden');
+      els.messageList.innerHTML = '';
+
+      // 最後のモデル応答インデックス（再生成ボタン表示用）
+      let lastModelIdx = -1;
+      for (let i = state.messages.length - 1; i >= 0; i--) {
+        if (state.messages[i].role === 'model') {
+          lastModelIdx = i;
+          break;
+        }
+      }
+
+      state.messages.forEach((msg, index) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = msg.role === 'user'
+          ? 'self-end max-w-[88%] sm:max-w-[80%] flex flex-col items-end gap-1'
+          : 'self-start w-full max-w-[96%] sm:max-w-[90%] flex flex-col items-start gap-1';
+
+        if (msg.role === 'user') {
+          wrapper.innerHTML = `
+            <div class="bg-base-elevated border border-white/30 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 shadow-md text-sm whitespace-pre-wrap leading-relaxed">${escapeHtml(msg.text)}</div>
+            <div class="flex items-center gap-2 px-1 text-[10px] text-base-muted">
+              <span class="font-mono">${msg.timestamp}</span>
+              <button type="button" data-copy-msg="${index}" class="msg-copy-btn hover:text-white transition">コピー</button>
+              <button type="button" data-del-msg="${index}" class="msg-del-btn hover:text-rose-300 transition">削除</button>
+            </div>
+          `;
+        } else {
+          const audit = auditStyle(msg.text);
+          let commaBadgeClass = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+          let commaLabel = `読点率 ${audit.commaRate.toFixed(1)}%`;
+          if (audit.commaRate > 10.0) {
+            commaBadgeClass = 'bg-rose-500/20 text-rose-300 border-rose-500/45';
+            commaLabel = `⚠️ 読点過多 ${audit.commaRate.toFixed(1)}%`;
+          } else if (audit.commaRate > 8.0) {
+            commaBadgeClass = 'bg-amber-500/20 text-amber-300 border-amber-500/45';
+            commaLabel = `注意: 読点率 ${audit.commaRate.toFixed(1)}%`;
+          }
+
+          const echoBadgeHtml = audit.echoCount > 0
+            ? `<span class="px-2 py-0.5 rounded-md border bg-amber-500/20 text-amber-300 border-amber-500/45 font-mono text-[10px]" title="検知フレーズ例: ${escapeHtml(audit.echoExamples.join(' / '))}">⚠️ 反復検知 (${audit.echoCount})</span>`
+            : `<span class="px-2 py-0.5 rounded-md border bg-black text-base-muted border-base-border font-mono text-[10px]">反復: 正常</span>`;
+
+          const auditorRowHtml = profile.showAuditor ? `
+            <div class="mt-3 pt-2.5 border-t border-base-border/70 flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md border bg-black text-white border-base-border font-mono text-[10px]">${audit.chars.toLocaleString()}字 / ~${audit.tokens.toLocaleString()}tok</span>
+              <span class="px-2 py-0.5 rounded-md border font-mono text-[10px] ${commaBadgeClass}" title="読点(、)の出現率。10%超はブツ切り文体の警告指標">${commaLabel}</span>
+              ${echoBadgeHtml}
+            </div>
+          ` : '';
+
+          const regenBtnHtml = (index === lastModelIdx) ? `
+            <button
+              type="button"
+              data-regen-msg="${index}"
+              class="msg-regen-btn flex items-center gap-1 px-2 py-1 rounded-lg bg-black hover:bg-base-elevated border border-white/30 text-[11px] text-white transition"
+              title="この応答を再生成"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>再生成</span>
+            </button>
+          ` : '';
+
+          wrapper.innerHTML = `
+            <div class="w-full bg-base-card border border-base-border rounded-2xl rounded-tl-sm px-4 py-3.5 shadow-md">
+              ${formatModelHtml(msg.text)}
+              ${auditorRowHtml}
+              <div class="mt-2.5 pt-2 border-t border-base-border/60 flex items-center justify-between gap-2">
+                <span class="text-[10px] font-mono text-base-muted">${msg.timestamp}</span>
+                <div class="flex items-center gap-1.5">
+                  ${regenBtnHtml}
+                  <button
+                    type="button"
+                    data-copy-msg="${index}"
+                    class="msg-copy-btn px-2 py-1 rounded-lg bg-black hover:bg-base-elevated border border-base-border text-[11px] text-white transition"
+                  >
+                    コピー
+                  </button>
+                  <button
+                    type="button"
+                    data-del-msg="${index}"
+                    class="msg-del-btn px-2 py-1 rounded-lg bg-black hover:bg-rose-950/60 border border-base-border hover:border-rose-500/40 text-[11px] text-rose-300 transition"
+                  >
+                    削除
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        els.messageList.appendChild(wrapper);
+      });
+
+      // メッセージ操作イベント紐付け
+      els.messageList.querySelectorAll('.msg-copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-copy-msg'));
+          if (state.messages[idx]) {
+            copyToClipboard(state.messages[idx].text, 'メッセージをコピーしました');
+          }
+        });
+      });
+
+      els.messageList.querySelectorAll('.msg-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.isGenerating) return;
+          const idx = Number(btn.getAttribute('data-del-msg'));
+          state.messages.splice(idx, 1);
+          renderMessages();
+          showToast('メッセージを削除しました');
+        });
+      });
+
+      els.messageList.querySelectorAll('.msg-regen-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.isGenerating) return;
+          const idx = Number(btn.getAttribute('data-regen-msg'));
+          state.messages.splice(idx, 1);
+          renderMessages();
+          requestModelResponse();
+        });
+      });
+
+      syncMetricsAndHeader();
+      scrollToBottom();
+    }
+
+    function scrollToBottom() {
+      requestAnimationFrame(() => {
+        els.chatContainer.scrollTop = els.chatContainer.scrollHeight;
+      });
+    }
+
+    // ==================== Gemini API 呼び出し（指数バックオフ付き） ====================
+    async function callGeminiAPI(history) {
+      const profile = getActiveProfile();
+      const apiKey = (state.apiKey || '').trim();
+      const model = (state.model || DEFAULT_MODEL).trim();
+
+      if (!apiKey) {
+        const err = new Error('Gemini APIキーが未設定です。「設定」からAPIキーを入力してください。');
+        err.needsApiKey = true;
+        err.noRetry = true;
+        throw err;
+      }
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const contents = history.map(m => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+
+      const payload = {
+        contents: contents,
+        generationConfig: {
+          temperature: Number(profile.temperature),
+          topP: Number(profile.topP)
+        }
+      };
+
+      const combinedSystem = buildCombinedSystemInstruction(profile);
+      if (combinedSystem.length > 0) {
+        payload.systemInstruction = {
+          parts: [{ text: combinedSystem }]
+        };
+      }
+
+      const maxRetries = 4;
+      const delays = [1000, 2000, 4000, 8000];
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            const errJson = await response.json().catch(() => ({}));
+            const msg = errJson?.error?.message || `HTTPステータスエラー (${response.status})`;
+            if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+              await new Promise(r => setTimeout(r, delays[attempt]));
+              continue;
+            }
+            const err = new Error(msg);
+            err.noRetry = true;
+            if (response.status === 400 || response.status === 401 || response.status === 403) {
+              err.needsApiKey = true;
+            }
+            throw err;
+          }
+
+          const data = await response.json();
+          const candidate = data?.candidates?.[0];
+          const text = candidate?.content?.parts?.[0]?.text;
+
+          if (!text) {
+            const reason = candidate?.finishReason;
+            const err = new Error(
+              reason && reason !== 'STOP'
+                ? `応答が中断されました（理由: ${reason}）。指示や表現を見直して再試行してください。`
+                : '有効な応答テキストを取得できませんでした。'
+            );
+            err.noRetry = true;
+            throw err;
+          }
+
+          return text;
+        } catch (err) {
+          if (err && err.noRetry) {
+            throw err;
+          }
+          if (attempt === maxRetries) {
+            throw err;
+          }
+          await new Promise(r => setTimeout(r, delays[attempt]));
+        }
+      }
+    }
+
+    /** ユーザー送信処理 */
+    async function handleUserSubmit(rawText) {
+      const text = rawText.trim();
+      if (!text || state.isGenerating) return;
+
+      hideError();
+      state.messages.push({
+        id: 'm-' + Date.now(),
+        role: 'user',
+        text: text,
+        timestamp: getNowTimeStr()
+      });
+
+      els.userInput.value = '';
+      els.userInput.style.height = 'auto';
+      renderMessages();
+
+      await requestModelResponse();
+    }
+
+    /** 現在の会話履歴からモデル応答を取得 */
+    async function requestModelResponse() {
+      if (state.isGenerating || state.messages.length === 0) return;
+
+      hideError();
+      state.isGenerating = true;
+      els.sendBtn.disabled = true;
+      els.loadingIndicator.classList.remove('hidden');
+      scrollToBottom();
+
+      const startAt = Date.now();
+      state.timerInterval = setInterval(() => {
+        els.elapsedTimer.textContent = `${((Date.now() - startAt) / 1000).toFixed(1)}s`;
+      }, 100);
+
+      try {
+        const reply = await callGeminiAPI(state.messages);
+        state.messages.push({
+          id: 'm-' + Date.now(),
+          role: 'model',
+          text: reply,
+          timestamp: getNowTimeStr()
+        });
+        renderMessages();
+      } catch (err) {
+        showError(`通信エラー: ${err.message || '応答の取得に失敗しました。'}`, Boolean(err && err.needsApiKey));
+      } finally {
+        clearInterval(state.timerInterval);
+        state.isGenerating = false;
+        els.sendBtn.disabled = false;
+        els.loadingIndicator.classList.add('hidden');
+      }
+    }
+
+    function getNowTimeStr() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    // ==================== モーダル・ドロワー・通知ヘルパー ====================
+    function openDrawer(focusApiKey = false) {
+      syncDrawerUI();
+      els.drawerOverlay.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        els.drawerOverlay.classList.remove('opacity-0');
+        els.settingsDrawer.classList.remove('translate-y-full', 'sm:translate-x-full');
+        if (focusApiKey) {
+          setTimeout(() => els.apiKeyInput.focus(), 300);
+        }
+      });
+    }
+
+    function closeDrawer() {
+      els.drawerOverlay.classList.add('opacity-0');
+      els.settingsDrawer.classList.add('translate-y-full', 'sm:translate-x-full');
+      setTimeout(() => {
+        els.drawerOverlay.classList.add('hidden');
+      }, 280);
+    }
+
+    function openPreviewModal(fileObj) {
+      state.previewingText = fileObj.text || '';
+      els.previewTypeBadge.textContent = fileObj.ext;
+      els.previewFileName.textContent = fileObj.name;
+      els.previewFileStats.textContent = `${state.previewingText.length.toLocaleString()}文字 / ~${estimateTokens(state.previewingText).toLocaleString()} tok`;
+      els.previewContent.textContent = state.previewingText;
+      els.previewModal.classList.remove('hidden');
+      els.previewModal.classList.add('flex');
+    }
+
+    function closePreviewModal() {
+      els.previewModal.classList.add('hidden');
+      els.previewModal.classList.remove('flex');
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      els.confirmTitle.textContent = title;
+      els.confirmMessage.textContent = message;
+      state.confirmCallback = onConfirm;
+      els.confirmModal.classList.remove('hidden');
+      els.confirmModal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      els.confirmModal.classList.add('hidden');
+      els.confirmModal.classList.remove('flex');
+      state.confirmCallback = null;
+    }
+
+    /** クリップボードコピー（Clipboard API + execCommand フォールバック） */
+    async function copyToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg);
+          return;
+        } catch (e) {
+          // フォールバックへ
+        }
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showError('クリップボードへのコピーに失敗しました。');
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    function showToast(msg, color = 'emerald') {
+      els.toastMessage.textContent = msg;
+      els.toastDot.className = `w-2 h-2 rounded-full ${color === 'amber' ? 'bg-amber-400' : 'bg-emerald-400'}`;
+      els.toast.classList.remove('opacity-0', '-translate-y-2');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        els.toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2400);
+    }
+
+    function showError(msg, showSettingsBtn = false) {
+      els.errorText.textContent = msg;
+      if (showSettingsBtn) {
+        els.openSettingsFromErrorBtn.classList.remove('hidden');
+      } else {
+        els.openSettingsFromErrorBtn.classList.add('hidden');
+      }
+      els.errorBanner.classList.remove('hidden');
+    }
+
+    function hideError() {
+      els.errorBanner.classList.add('hidden');
+      els.openSettingsFromErrorBtn.classList.add('hidden');
+    }
+
+    // ==================== イベントバインディング ====================
+    function bindEvents() {
+      // PWA インストールプロンプト捕捉（Android Chrome等）
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        els.pwaInstallBtn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        state.deferredInstallPrompt = null;
+        els.pwaInstallBtn.classList.add('hidden');
+        showToast('ホーム画面に『擬似Gem』を追加しました');
+      });
+
+      els.pwaInstallBtn.addEventListener('click', async () => {
+        if (!state.deferredInstallPrompt) return;
+        state.deferredInstallPrompt.prompt();
+        await state.deferredInstallPrompt.userChoice;
+        state.deferredInstallPrompt = null;
+        els.pwaInstallBtn.classList.add('hidden');
+      });
+
+      // ドロワー開閉
+      els.headerProfileBtn.addEventListener('click', () => openDrawer(false));
+      els.openDrawerBtn.addEventListener('click', () => openDrawer(false));
+      els.welcomeOpenConfigBtn.addEventListener('click', () => openDrawer(!state.apiKey));
+      els.welcomeApiStatusBadge.addEventListener('click', () => openDrawer(true));
+      els.openSettingsFromErrorBtn.addEventListener('click', () => openDrawer(true));
+      els.closeDrawerBtn.addEventListener('click', closeDrawer);
+      els.applyDrawerBtn.addEventListener('click', closeDrawer);
+      els.drawerOverlay.addEventListener('click', closeDrawer);
+
+      // APIキー＆モデル設定リアルタイム保存
+      els.apiKeyInput.addEventListener('input', (e) => {
+        state.apiKey = e.target.value.trim();
+        persistState();
+        syncApiStatusUI();
+      });
+
+      els.toggleApiKeyVisBtn.addEventListener('click', () => {
+        const isHidden = els.apiKeyInput.type === 'password';
+        els.apiKeyInput.type = isHidden ? 'text' : 'password';
+        els.toggleApiKeyVisBtn.textContent = isHidden ? '隠す' : '表示';
+      });
+
+      els.modelInput.addEventListener('input', (e) => {
+        state.model = e.target.value.trim() || DEFAULT_MODEL;
+        persistState();
+        syncApiStatusUI();
+      });
+
+      // プロファイル切替
+      els.profileSelect.addEventListener('change', (e) => {
+        state.activeProfileId = e.target.value;
+        persistState();
+        syncDrawerUI();
+        renderMessages();
+        showToast(`「${getActiveProfile().name}」に切り替えました`);
+      });
+
+      // 新規プロファイル
+      els.newProfileBtn.addEventListener('click', () => {
+        const p = createDefaultProfile(`新規プロファイル #${state.profiles.length + 1}`);
+        state.profiles.push(p);
+        state.activeProfileId = p.id;
+        persistState();
+        syncDrawerUI();
+        els.renameInput.value = p.name;
+        els.renameBox.classList.remove('hidden');
+        els.renameInput.select();
+        showToast('新規プロファイルを作成しました');
+      });
+
+      // 複製
+      els.duplicateProfileBtn.addEventListener('click', () => {
+        const cur = getActiveProfile();
+        const copy = {
+          ...cur,
+          id: 'prof-' + Date.now(),
+          name: `${cur.name} (コピー)`,
+          knowledgeFiles: (cur.knowledgeFiles || []).map(f => ({
+            ...f,
+            id: 'doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
+          }))
+        };
+        state.profiles.push(copy);
+        state.activeProfileId = copy.id;
+        persistState();
+        syncDrawerUI();
+        showToast('プロファイルを複製しました');
+      });
+
+      // 名前変更
+      els.renameProfileBtn.addEventListener('click', () => {
+        els.renameInput.value = getActiveProfile().name;
+        els.renameBox.classList.remove('hidden');
+        els.renameInput.focus();
+      });
+
+      els.cancelRenameBtn.addEventListener('click', () => {
+        els.renameBox.classList.add('hidden');
+      });
+
+      els.saveRenameBtn.addEventListener('click', () => {
+        const val = els.renameInput.value.trim();
+        if (!val) return;
+        getActiveProfile().name = val;
+        persistState();
+        syncDrawerUI();
+        showToast('プロファイル名を変更しました');
+      });
+
+      // 削除
+      els.deleteProfileBtn.addEventListener('click', () => {
+        if (state.profiles.length <= 1) {
+          showToast('最後の1件は削除できません', 'amber');
+          return;
+        }
+        const cur = getActiveProfile();
+        openConfirmModal(
+          'プロファイルの削除',
+          `「${cur.name}」と添付ナレッジをすべて削除しますか？`,
+          () => {
+            state.profiles = state.profiles.filter(p => p.id !== cur.id);
+            state.activeProfileId = state.profiles[0].id;
+            persistState();
+            syncDrawerUI();
+            renderMessages();
+            showToast('プロファイルを削除しました');
+          }
+        );
+      });
+
+      // 指示テキストリアルタイム保存
+      els.systemInstructionInput.addEventListener('input', (e) => {
+        getActiveProfile().systemInstruction = e.target.value;
+        persistState();
+        syncMetricsAndHeader();
+      });
+
+      els.clearInstrBtn.addEventListener('click', () => {
+        openConfirmModal(
+          '指示入力欄のクリア',
+          '現在入力されている指示テキストをすべて消去しますか？（添付ナレッジは残ります）',
+          () => {
+            getActiveProfile().systemInstruction = '';
+            persistState();
+            syncDrawerUI();
+            showToast('指示テキストをクリアしました');
+          }
+        );
+      });
+
+      // ファイル選択＆ドラッグ＆ドロップ
+      els.dropZone.addEventListener('click', () => els.fileInput.click());
+      els.fileInput.addEventListener('change', (e) => handleFileUploads(e.target.files));
+
+      ['dragenter', 'dragover'].forEach(ev => {
+        els.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        els.dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dropZone.classList.remove('drop-active');
+        });
+      });
+      els.dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleFileUploads(e.dataTransfer.files);
+        }
+      });
+
+      // パラメータ調整（Temperature / Top-P / 文体監査スイッチ）
+      els.tempSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        getActiveProfile().temperature = val;
+        els.tempValueDisplay.textContent = val.toFixed(2);
+        persistState();
+        syncMetricsAndHeader();
+      });
+
+      document.querySelectorAll('.temp-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = parseFloat(btn.getAttribute('data-temp'));
+          getActiveProfile().temperature = val;
+          els.tempSlider.value = val;
+          els.tempValueDisplay.textContent = val.toFixed(2);
+          persistState();
+          syncMetricsAndHeader();
+        });
+      });
+
+      els.topPSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        getActiveProfile().topP = val;
+        els.topPValueDisplay.textContent = val.toFixed(2);
+        persistState();
+        syncMetricsAndHeader();
+      });
+
+      els.auditorToggleSwitch.addEventListener('click', () => {
+        const profile = getActiveProfile();
+        profile.showAuditor = !profile.showAuditor;
+        updateAuditorSwitchUI(profile.showAuditor);
+        persistState();
+        renderMessages();
+      });
+
+      // ト書きハイライト切替
+      els.toggleNarrationBtn.addEventListener('click', () => {
+        state.narrationHighlight = !state.narrationHighlight;
+        persistState();
+        updateNarrationToggleBtn();
+        renderMessages();
+      });
+
+      // 検証ログ一括コピー
+      els.copyAllLogBtn.addEventListener('click', () => {
+        if (state.messages.length === 0) {
+          showToast('コピーする会話ログがありません', 'amber');
+          return;
+        }
+        const p = getActiveProfile();
+        const fileSummary = (p.knowledgeFiles || []).length > 0
+          ? p.knowledgeFiles.map(f => `- [${f.enabled ? 'ON' : 'OFF'}] ${f.name} (${f.text.length}字)`).join('\n')
+          : '- なし';
+
+        const header = [
+          '========================================',
+          `[擬似Gem / 検証ログ]`,
+          `モデル: ${state.model || DEFAULT_MODEL}`,
+          `プロファイル: ${p.name}`,
+          `Temperature: ${Number(p.temperature).toFixed(2)} | Top-P: ${Number(p.topP).toFixed(2)}`,
+          `指示文字数: ${(p.systemInstruction || '').length}字`,
+          `添付ナレッジ:\n${fileSummary}`,
+          '========================================\n'
+        ].join('\n');
+
+        const body = state.messages.map(m => {
+          const who = m.role === 'user' ? '【User】' : '【Model】';
+          return `${who} (${m.timestamp})\n${m.text}`;
+        }).join('\n\n----------------------------------------\n\n');
+
+        copyToClipboard(header + body, '検証ログ全体を一括コピーしました');
+      });
+
+      // 会話リセット（指示＆ナレッジ保持）
+      els.resetChatBtn.addEventListener('click', () => {
+        if (state.messages.length === 0) {
+          showToast('すでに新規スレッド状態です');
+          return;
+        }
+        openConfirmModal(
+          '会話履歴のリセット',
+          '指示と添付ナレッジを維持したまま、現在の会話履歴だけをクリアしますか？',
+          () => {
+            state.messages = [];
+            hideError();
+            renderMessages();
+            showToast('会話履歴をリセットしました');
+          }
+        );
+      });
+
+      // プレビューモーダル
+      els.closePreviewBtn.addEventListener('click', closePreviewModal);
+      els.previewModal.addEventListener('click', (e) => {
+        if (e.target === els.previewModal) closePreviewModal();
+      });
+      els.copyPreviewTextBtn.addEventListener('click', () => {
+        copyToClipboard(state.previewingText, '抽出テキストをコピーしました');
+      });
+
+      // 確認モーダル
+      els.confirmCancelBtn.addEventListener('click', closeConfirmModal);
+      els.confirmOkBtn.addEventListener('click', () => {
+        if (typeof state.confirmCallback === 'function') state.confirmCallback();
+        closeConfirmModal();
+      });
+
+      // エラーバナー操作
+      els.closeErrorBtn.addEventListener('click', hideError);
+      els.retryLastBtn.addEventListener('click', () => {
+        hideError();
+        requestModelResponse();
+      });
+
+      // 入力欄の自動リサイズ＆送信
+      els.userInput.addEventListener('input', () => {
+        els.userInput.style.height = 'auto';
+        els.userInput.style.height = Math.min(els.userInput.scrollHeight, 144) + 'px';
+      });
+
+      els.chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleUserSubmit(els.userInput.value);
+      });
+
+      // サンプル発話ボタン
+      document.querySelectorAll('.quick-sample-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          els.userInput.value = btn.textContent.trim();
+          els.userInput.dispatchEvent(new Event('input'));
+          els.userInput.focus();
+        });
+      });
+    }
+
+    // 起動
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
